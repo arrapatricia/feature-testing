@@ -8,7 +8,7 @@ import * as path from 'path';
  *   Renewal List + Risk Description (ISD: WIN-1396 QA / WIN-1388 dev, GAService PR #67)
  *   Policy List by Agent + Policy Detail (ISD: WIN-1381 / PR #70)
  * Test date: 2026-11-06
- * Env: UAT  http://ws.paramount.com.ph/test/WorkflowService.svc  (http only - https returns 404 for this route)
+ * Env: UAT  https://ws.paramount.com.ph/test/WorkflowService.svc  (set PSNL_BASE_URL=http://ws.paramount.com.ph/test to test over http)
  *
  * Methods under test (PSNL public key):
  *   GET /{publicKey}/nlife/policy/renewal/list?expd={yyyy-MM-dd}   - ready-for-renewal policies, expiry today-60 .. today+90
@@ -23,7 +23,7 @@ import * as path from 'path';
  * Secrets are never committed. Set them before running:
  *   PowerShell:  $env:PSNL_PRIVATE_KEY = "<guid>"
  *   bash:        export PSNL_PRIVATE_KEY=<guid>
- * Optional:     PSNL_BASE_URL (default http://ws.paramount.com.ph/test), PSNL_SERVICE_HOST (default WorkflowService)
+ * Optional:     PSNL_BASE_URL (default https://ws.paramount.com.ph/test), PSNL_SERVICE_HOST (default WorkflowService)
  *
  * The UAT server is internal, so run this locally (on VPN / office network). Without PSNL_PRIVATE_KEY every test is skipped,
  * which keeps the GitHub Actions run green. API tests run once (Google Chrome project only) - no browser is used.
@@ -35,7 +35,7 @@ import * as path from 'path';
 
 test.setTimeout(240000);
 
-const BASE_URL = (process.env.PSNL_BASE_URL || 'http://ws.paramount.com.ph/test').replace(/\/+$/, '');
+const BASE_URL = (process.env.PSNL_BASE_URL || 'https://ws.paramount.com.ph/test').replace(/\/+$/, '');
 const SERVICE_HOST = process.env.PSNL_SERVICE_HOST || 'WorkflowService';
 const PUBLIC_KEY = 'psnl';
 const PRIVATE_KEY = process.env.PSNL_PRIVATE_KEY || '';
