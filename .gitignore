@@ -5,3 +5,7 @@ node_modules/
 /playwright/.cache/
 /playwright/.auth/
 /screenshots/
+
+# 2FA suite secrets / local output
+.env.2fa
+/playwright-report-2fa/
