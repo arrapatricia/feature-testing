@@ -31,3 +31,8 @@ export function totp(secret: string, opts: { step?: number; digits?: number; off
 export function secondsLeftInStep(step = 30, now = Date.now()): number {
   return step - (Math.floor(now / 1000) % step);
 }
+
+/** Index of the current 30s TOTP window. */
+export function currentStep(step = 30, now = Date.now()): number {
+  return Math.floor(now / 1000 / step);
+}

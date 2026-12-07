@@ -1,9 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 import { cfg } from './env';
-import { secondsLeftInStep, totp } from './totp';
-
-/** URL fragments that indicate we are still on a login / 2FA step. */
-export const NOT_AUTHENTICATED_URL = /\/login|otp|two[-_]?factor|2fa|mfa|verify|challenge/i;
+import { lastUsedStep, markStepUsed } from './state';
+import { currentStep, secondsLeftInStep, totp } from './totp';
 
 export class LoginPage {
   readonly username: Locator;
@@ -63,34 +61,57 @@ export class TwoFactorPage {
   async enter(code: string) {
     await this.otpInput.fill(code);
     await this.submit.click();
+    await this.page.waitForLoadState('domcontentloaded');
   }
 
-  /** Returns a currently valid OTP, avoiding the last seconds of a TOTP window. */
+  /** A currently valid OTP: the static test code if configured, otherwise a fresh TOTP. */
   async validCode(): Promise<string> {
-    if (cfg.staticOtp) return cfg.staticOtp;
-    if (secondsLeftInStep() < 3) await this.page.waitForTimeout(3_500);
+    return cfg.staticOtp || this.freshTotp();
+  }
+
+  /**
+   * A TOTP code from a window no earlier test has used (servers reject reused codes) with at
+   * least `minSeconds` left, waiting for the next window when needed. Always TOTP, never the static code.
+   */
+  async freshTotp(minSeconds = 5): Promise<string> {
+    if (!cfg.totpSecret) throw new Error('TWOFA_TOTP_SECRET is not set');
+    while (currentStep() <= lastUsedStep() || secondsLeftInStep() < minSeconds) {
+      await new Promise((r) => setTimeout(r, 500));
+    }
+    markStepUsed(currentStep());
     return totp(cfg.totpSecret);
   }
 
-  /** A 6-digit code guaranteed not to match the current/adjacent TOTP windows. */
+  /** A 6-digit code that is neither the static OTP nor any TOTP in the +/-2 windows around now. */
   invalidCode(): string {
-    if (!cfg.totpSecret) return '000000';
-    const valid = new Set([-1, 0, 1].map((o) => totp(cfg.totpSecret, { offsetSteps: o })));
-    for (let n = 123456; ; n++) {
-      const c = String(n % 1_000_000).padStart(6, '0');
-      if (!valid.has(c)) return c;
+    const bad = new Set<string>();
+    if (cfg.staticOtp) bad.add(cfg.staticOtp);
+    if (cfg.totpSecret) for (const o of [-2, -1, 0, 1, 2]) bad.add(totp(cfg.totpSecret, { offsetSteps: o }));
+    for (let n = 0; n < 1_000_000; n++) {
+      const c = String((n * 7919 + 13) % 1_000_000).padStart(6, '0');
+      if (!bad.has(c)) return c;
     }
+    throw new Error('Could not pick an invalid OTP');
   }
 }
 
-/** Asserts the session is NOT fully authenticated: protected page bounces to login/2FA. */
+/** Not authenticated: the protected page is refused, or shows the login form or the 2FA challenge. */
 export async function expectNotAuthenticated(page: Page) {
-  await page.goto(`${cfg.baseURL}${cfg.protectedPath}`);
-  await expect(page).toHaveURL(NOT_AUTHENTICATED_URL);
+  const res = await page.goto(`${cfg.baseURL}${cfg.protectedPath}`);
+  if (res && [401, 403].includes(res.status())) return;
+  await expect(
+    new LoginPage(page).username.or(new TwoFactorPage(page).otpInput),
+    'expected the login form or the 2FA challenge, not protected content',
+  ).toBeVisible();
 }
 
-/** Asserts the session IS fully authenticated: protected page loads, no login/2FA redirect. */
+/** Authenticated: the protected page loads (status < 400) with no login form or 2FA challenge on it. */
 export async function expectAuthenticated(page: Page) {
-  await page.goto(`${cfg.baseURL}${cfg.protectedPath}`);
-  await expect(page).not.toHaveURL(NOT_AUTHENTICATED_URL);
+  const res = await page.goto(`${cfg.baseURL}${cfg.protectedPath}`);
+  expect(res?.status() ?? 0, 'protected page did not load successfully').toBeLessThan(400);
+  await expect(new LoginPage(page).username).toBeHidden();
+  await expect(new TwoFactorPage(page).otpInput).toBeHidden();
+  if (cfg.authenticatedMarker) {
+    await expect(page.locator(cfg.authenticatedMarker), 'logged-in marker not found').toBeVisible();
+  }
 }

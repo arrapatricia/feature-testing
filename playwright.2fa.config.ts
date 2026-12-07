@@ -1,11 +1,16 @@
 import { defineConfig, devices } from '@playwright/test';
 import process from 'node:process';
-import { cfg } from './support/2fa/env';
+import { cfg, hasRealCreds } from './support/2fa/env';
 
-/** 2FA suite. Run with `npm run test:2fa` (add `-- --headed` to watch). */
+// Same browser the root config installs (`npx playwright install chrome msedge`).
+// Set TWOFA_BROWSER_CHANNEL to another channel (e.g. msedge), or to an empty value for bundled Chromium.
+const channel = process.env.TWOFA_BROWSER_CHANNEL ?? 'chrome';
+
+/** 2FA suite. Run with `npm run test:2fa` (add `-- --headed` to watch). Never part of `npm test`. */
 export default defineConfig({
   testDir: './tests/2fa',
   testMatch: '**/*.spec.ts',
+  globalSetup: './support/2fa/global-setup.ts', // one credentialed run per account at a time
   timeout: 60_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
@@ -15,9 +20,10 @@ export default defineConfig({
   reporter: [['list'], ['html', { open: 'never', outputFolder: 'playwright-report-2fa' }]],
   use: {
     baseURL: cfg.baseURL,
-    trace: 'retain-on-failure',
-    screenshot: 'only-on-failure',
+    // Traces record typed values and requests (password, OTP), so never capture them for credentialed runs.
+    trace: 'off',
+    screenshot: hasRealCreds ? 'off' : 'only-on-failure',
     video: 'off',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [{ name: 'chrome', use: { ...devices['Desktop Chrome'], ...(channel ? { channel } : {}) } }],
 });
