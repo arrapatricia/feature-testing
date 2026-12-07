@@ -7,7 +7,8 @@
     "test": "playwright test",
     "test:headed": "playwright test --headed",
     "test:ci": "CI=1 playwright test",
-    "report": "playwright show-report"
+    "report": "playwright show-report",
+    "test:2fa": "playwright test -c playwright.2fa.config.ts"
   },
   "keywords": [],
   "type": "commonjs",

@@ -6,6 +6,7 @@ const isCI = !!process.env.CI;
 export default defineConfig({
   testDir: './tests',
   testMatch: '**/*.spec.ts',
+  testIgnore: '**/2fa/**', // account-mutating suite: run only via `npm run test:2fa`
   timeout: 180000,
   fullyParallel: false,
   forbidOnly: isCI,
